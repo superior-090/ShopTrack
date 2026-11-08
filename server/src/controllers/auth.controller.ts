@@ -17,18 +17,22 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
 
+const isProduction = process.env.NODE_ENV === 'production';
+
+const getRefreshTokenCookieOptions = (maxAge = 7 * 24 * 60 * 60 * 1000) => ({
+  httpOnly: true,
+  secure: isProduction,
+  sameSite: (isProduction ? 'none' : 'lax') as 'none' | 'lax',
+  maxAge,
+});
+
 export class AuthController {
   static async register(req: Request, res: Response, next: NextFunction) {
     try {
       const result = await AuthService.register(req.body);
 
       // Set refresh token in httpOnly cookie
-      res.cookie('shoptrack_refresh_token', result.refreshToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-      });
+      res.cookie('shoptrack_refresh_token', result.refreshToken, getRefreshTokenCookieOptions());
 
       res.status(201).json({
         data: {
@@ -48,12 +52,7 @@ export class AuthController {
       const result = await AuthService.login(req.body.email, req.body.password);
 
       // Set refresh token in httpOnly cookie
-      res.cookie('shoptrack_refresh_token', result.refreshToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        maxAge: 7 * 24 * 60 * 60 * 1000,
-      });
+      res.cookie('shoptrack_refresh_token', result.refreshToken, getRefreshTokenCookieOptions());
 
       res.status(200).json({
         data: {
@@ -81,12 +80,7 @@ export class AuthController {
 
       const result = await AuthService.refreshToken(token);
 
-      res.cookie('shoptrack_refresh_token', result.refreshToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        maxAge: 7 * 24 * 60 * 60 * 1000,
-      });
+      res.cookie('shoptrack_refresh_token', result.refreshToken, getRefreshTokenCookieOptions());
 
       res.status(200).json({
         data: {
@@ -102,7 +96,11 @@ export class AuthController {
   }
 
   static async logout(_req: Request, res: Response) {
-    res.clearCookie('shoptrack_refresh_token');
+    res.clearCookie('shoptrack_refresh_token', {
+      httpOnly: true,
+      secure: isProduction,
+      sameSite: (isProduction ? 'none' : 'lax') as 'none' | 'lax',
+    });
     res.status(200).json({
       data: { message: 'Logged out successfully' },
       error: null,

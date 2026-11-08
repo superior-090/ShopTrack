@@ -76,163 +76,180 @@ export class SaleService {
       throw new AppError('Customer must be selected for Credit or Partial payment sales', 400, 'CUSTOMER_REQUIRED');
     }
 
-    return await prisma.$transaction(async (tx) => {
-      // 1. Fetch shop configuration (allow_negative_stock)
-      const shop = await tx.shop.findUnique({
-        where: { id: shopId },
-      });
-
-      if (!shop) {
-        throw new AppError('Shop not found', 404, 'SHOP_NOT_FOUND');
-      }
-
-      // 2. Fetch all items in sale
-      const itemIds = input.items.map((i) => i.itemId);
-      const dbItems = await tx.item.findMany({
-        where: {
-          shop_id: shopId,
-          id: { in: itemIds },
-        },
-      });
-
-      const itemMap = new Map(dbItems.map((item) => [item.id, item]));
-
-      // 3. Validate stock & calculate totals
-      let totalAmount = new Decimal(0);
-      let totalProfit = new Decimal(0);
-      const saleItemsToCreate: any[] = [];
-
-      for (const cartItem of input.items) {
-        const dbItem = itemMap.get(cartItem.itemId);
-        if (!dbItem) {
-          throw new AppError(`Item not found with id ${cartItem.itemId}`, 404, 'ITEM_NOT_FOUND');
-        }
-
-        if (!dbItem.is_active) {
-          throw new AppError(`Item "${dbItem.name}" is deactivated and cannot be sold`, 400, 'ITEM_INACTIVE');
-        }
-
-        const qty = new Decimal(cartItem.qty);
-        if (qty.lessThanOrEqualTo(0)) {
-          throw new AppError(`Quantity for "${dbItem.name}" must be greater than zero`, 400, 'INVALID_QTY');
-        }
-
-        const currentStock = new Decimal(dbItem.stock_qty);
-        if (!shop.allow_negative_stock && currentStock.lessThan(qty)) {
-          throw new AppError(
-            `Insufficient stock for "${dbItem.name}". Available: ${currentStock.toString()} ${dbItem.unit}, Requested: ${qty.toString()}`,
-            400,
-            'INSUFFICIENT_STOCK'
-          );
-        }
-
-        const sellingRate = cartItem.sellingRate !== undefined 
-          ? new Decimal(cartItem.sellingRate) 
-          : new Decimal(dbItem.selling_rate);
-
-        const costRateAtSale = new Decimal(dbItem.purchase_rate);
-        const lineTotal = sellingRate.times(qty).toDecimalPlaces(2);
-        const lineProfit = MoneyUtil.calculateLineProfit(sellingRate, costRateAtSale, qty);
-
-        totalAmount = totalAmount.plus(lineTotal);
-        totalProfit = totalProfit.plus(lineProfit);
-
-        saleItemsToCreate.push({
-          itemId: dbItem.id,
-          qty,
-          sellingRate,
-          costRateAtSale,
-          profit: lineProfit,
-          currentStock,
-        });
-      }
-
-      // Calculate amount paid based on payment type
-      let amountPaid: Decimal;
-      if (input.paymentType === 'CASH' || input.paymentType === 'UPI') {
-        amountPaid = totalAmount;
-      } else if (input.paymentType === 'CREDIT') {
-        amountPaid = new Decimal(0);
-      } else {
-        // PARTIAL
-        const paidNum = input.amountPaid !== undefined ? input.amountPaid : 0;
-        amountPaid = new Decimal(paidNum).toDecimalPlaces(2);
-        if (amountPaid.greaterThan(totalAmount)) {
-          throw new AppError('Amount paid cannot be greater than total bill amount', 400, 'OVERPAID');
-        }
-      }
-
-      // 4. Generate invoice number
-      const invoiceNo = await this.generateInvoiceNo(tx, shopId);
-
-      // 5. Create Sale Record
-      const sale = await tx.sale.create({
-        data: {
-          shop_id: shopId,
-          invoice_no: invoiceNo,
-          customer_id: input.customerId || null,
-          total_amount: totalAmount.toFixed(2),
-          total_profit: totalProfit.toFixed(2),
-          amount_paid: amountPaid.toFixed(2),
-          payment_type: input.paymentType,
-          idempotency_key: input.idempotencyKey || null,
-          created_by: userId,
-          items: {
-            create: saleItemsToCreate.map((item) => ({
-              item_id: item.itemId,
-              qty: item.qty.toFixed(2),
-              selling_rate: item.sellingRate.toFixed(2),
-              cost_rate_at_sale: item.costRateAtSale.toFixed(2),
-              profit: item.profit.toFixed(2),
-            })),
-          },
-        },
-        include: {
-          customer: true,
-          items: {
-            include: { item: true },
-          },
-        },
-      });
-
-      // 6. Deduct stock for each item using guarded update
-      for (const item of saleItemsToCreate) {
-        if (!shop.allow_negative_stock) {
-          // Guarded update ensures concurrent sales don't make stock negative
-          const updateResult = await tx.item.updateMany({
-            where: {
-              id: item.itemId,
-              shop_id: shopId,
-              stock_qty: { gte: item.qty.toFixed(2) },
-            },
-            data: {
-              stock_qty: {
-                decrement: item.qty.toFixed(2),
-              },
-            },
+    const maxRetries = 3;
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        return await prisma.$transaction(async (tx) => {
+          // 1. Fetch shop configuration (allow_negative_stock)
+          const shop = await tx.shop.findUnique({
+            where: { id: shopId },
           });
 
-          if (updateResult.count === 0) {
-            throw new AppError(
-              'Stock changed concurrently. Please try billing again.',
-              409,
-              'CONCURRENT_STOCK_UPDATE'
-            );
+          if (!shop) {
+            throw new AppError('Shop not found', 404, 'SHOP_NOT_FOUND');
           }
-        } else {
-          await tx.item.update({
-            where: { id: item.itemId },
+
+          // 2. Fetch all items in sale
+          const itemIds = input.items.map((i) => i.itemId);
+          const dbItems = await tx.item.findMany({
+            where: {
+              shop_id: shopId,
+              id: { in: itemIds },
+            },
+          });
+
+          const itemMap = new Map(dbItems.map((item) => [item.id, item]));
+
+          // 3. Validate stock & calculate totals
+          let totalAmount = new Decimal(0);
+          let totalProfit = new Decimal(0);
+          const saleItemsToCreate: any[] = [];
+
+          for (const cartItem of input.items) {
+            const dbItem = itemMap.get(cartItem.itemId);
+            if (!dbItem) {
+              throw new AppError(`Item not found with id ${cartItem.itemId}`, 404, 'ITEM_NOT_FOUND');
+            }
+
+            if (!dbItem.is_active) {
+              throw new AppError(`Item "${dbItem.name}" is deactivated and cannot be sold`, 400, 'ITEM_INACTIVE');
+            }
+
+            const qty = new Decimal(cartItem.qty);
+            if (qty.lessThanOrEqualTo(0)) {
+              throw new AppError(`Quantity for "${dbItem.name}" must be greater than zero`, 400, 'INVALID_QTY');
+            }
+
+            const currentStock = new Decimal(dbItem.stock_qty);
+            if (!shop.allow_negative_stock && currentStock.lessThan(qty)) {
+              throw new AppError(
+                `Insufficient stock for "${dbItem.name}". Available: ${currentStock.toString()} ${dbItem.unit}, Requested: ${qty.toString()}`,
+                400,
+                'INSUFFICIENT_STOCK'
+              );
+            }
+
+            const sellingRate = cartItem.sellingRate !== undefined 
+              ? new Decimal(cartItem.sellingRate) 
+              : new Decimal(dbItem.selling_rate);
+
+            const costRateAtSale = new Decimal(dbItem.purchase_rate);
+            const lineTotal = sellingRate.times(qty).toDecimalPlaces(2);
+            const lineProfit = MoneyUtil.calculateLineProfit(sellingRate, costRateAtSale, qty);
+
+            totalAmount = totalAmount.plus(lineTotal);
+            totalProfit = totalProfit.plus(lineProfit);
+
+            saleItemsToCreate.push({
+              itemId: dbItem.id,
+              qty,
+              sellingRate,
+              costRateAtSale,
+              profit: lineProfit,
+              currentStock,
+            });
+          }
+
+          // Calculate amount paid based on payment type
+          let amountPaid: Decimal;
+          if (input.paymentType === 'CASH' || input.paymentType === 'UPI') {
+            amountPaid = totalAmount;
+          } else if (input.paymentType === 'CREDIT') {
+            amountPaid = new Decimal(0);
+          } else {
+            // PARTIAL
+            const paidNum = input.amountPaid !== undefined ? input.amountPaid : 0;
+            amountPaid = new Decimal(paidNum).toDecimalPlaces(2);
+            if (amountPaid.greaterThan(totalAmount)) {
+              throw new AppError('Amount paid cannot be greater than total bill amount', 400, 'OVERPAID');
+            }
+          }
+
+          // 4. Generate invoice number
+          const invoiceNo = await this.generateInvoiceNo(tx, shopId);
+
+          // 5. Create Sale Record
+          const sale = await tx.sale.create({
             data: {
-              stock_qty: {
-                decrement: item.qty.toFixed(2),
+              shop_id: shopId,
+              invoice_no: invoiceNo,
+              customer_id: input.customerId || null,
+              total_amount: totalAmount.toFixed(2),
+              total_profit: totalProfit.toFixed(2),
+              amount_paid: amountPaid.toFixed(2),
+              payment_type: input.paymentType,
+              idempotency_key: input.idempotencyKey || null,
+              created_by: userId,
+              items: {
+                create: saleItemsToCreate.map((item) => ({
+                  item_id: item.itemId,
+                  qty: item.qty.toFixed(2),
+                  selling_rate: item.sellingRate.toFixed(2),
+                  cost_rate_at_sale: item.costRateAtSale.toFixed(2),
+                  profit: item.profit.toFixed(2),
+                })),
+              },
+            },
+            include: {
+              customer: true,
+              items: {
+                include: { item: true },
               },
             },
           });
-        }
-      }
 
-      return this.formatSale(sale);
-    });
+          // 6. Deduct stock for each item using guarded update
+          for (const item of saleItemsToCreate) {
+            if (!shop.allow_negative_stock) {
+              // Guarded update ensures concurrent sales don't make stock negative
+              const updateResult = await tx.item.updateMany({
+                where: {
+                  id: item.itemId,
+                  shop_id: shopId,
+                  stock_qty: { gte: item.qty.toFixed(2) },
+                },
+                data: {
+                  stock_qty: {
+                    decrement: item.qty.toFixed(2),
+                  },
+                },
+              });
+
+              if (updateResult.count === 0) {
+                throw new AppError(
+                  'Stock changed concurrently. Please try billing again.',
+                  409,
+                  'CONCURRENT_STOCK_UPDATE'
+                );
+              }
+            } else {
+              await tx.item.update({
+                where: { id: item.itemId },
+                data: {
+                  stock_qty: {
+                    decrement: item.qty.toFixed(2),
+                  },
+                },
+              });
+            }
+          }
+
+          return this.formatSale(sale);
+        });
+      } catch (err: any) {
+        const isInvoiceCollision =
+          err?.code === 'P2002' &&
+          (String(err?.message || '').includes('invoice_no') ||
+            String(err?.meta?.target || '').includes('invoice_no'));
+
+        if (attempt < maxRetries && isInvoiceCollision) {
+          await new Promise((resolve) => setTimeout(resolve, 50 * attempt));
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw new AppError('Failed to complete sale after retrying', 500, 'TRANSACTION_FAILED');
   }
 
   /**

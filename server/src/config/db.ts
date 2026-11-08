@@ -1,7 +1,13 @@
 import { PrismaClient } from '@prisma/client';
+import { ENV } from './env';
 
 export const prisma = new PrismaClient({
-  log: process.env.NODE_ENV === 'development' ? ['warn', 'error'] : ['error'],
+  datasources: {
+    db: {
+      url: ENV.DATABASE_URL,
+    },
+  },
+  log: ENV.NODE_ENV === 'development' ? ['warn', 'error'] : ['error'],
 });
 
 export default prisma;

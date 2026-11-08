@@ -11,17 +11,35 @@ const app = express();
 
 // Security middleware
 app.use(helmet());
+// Parse allowed origins from CORS_ORIGIN (supports comma-separated list and strips trailing slashes)
+const allowedOrigins = ENV.CORS_ORIGIN
+  ? ENV.CORS_ORIGIN.split(',').map((origin) => origin.trim().replace(/\/+$/, ''))
+  : ['http://localhost:5173'];
+
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow requests with no origin (like mobile apps, curl, postman) or matching origin
-      if (!origin || origin === ENV.CORS_ORIGIN || origin.startsWith('http://localhost:')) {
+      // Allow requests with no origin (e.g. mobile apps, curl, server-to-server health checks)
+      if (!origin) {
+        return callback(null, true);
+      }
+
+      const cleanOrigin = origin.replace(/\/+$/, '');
+
+      // Check if matches configured CORS_ORIGIN or local dev origins
+      const isAllowed =
+        allowedOrigins.includes(cleanOrigin) ||
+        (ENV.NODE_ENV === 'development' && cleanOrigin.startsWith('http://localhost:'));
+
+      if (isAllowed) {
         callback(null, true);
       } else {
-        callback(null, true); // Allow during dev for flexible preview
+        callback(new Error(`Origin ${origin} is not allowed by CORS`));
       }
     },
     credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
   })
 );
 
