@@ -29,9 +29,10 @@ app.use(
 
       const cleanOrigin = origin.replace(/\/+$/, '');
 
-      // Check if matches configured CORS_ORIGIN or local dev origins
+      // Check if matches configured CORS_ORIGIN, Vercel deployments (*.vercel.app), or local dev origins
       const isAllowed =
         allowedOrigins.includes(cleanOrigin) ||
+        cleanOrigin.endsWith('.vercel.app') ||
         (ENV.NODE_ENV === 'development' && cleanOrigin.startsWith('http://localhost:'));
 
       if (isAllowed) {
