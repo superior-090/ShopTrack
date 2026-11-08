@@ -1,4 +1,4 @@
-import { Request, Response, NextFunction } from 'express';
+import { Request, Response, NextFunction, CookieOptions } from 'express';
 import { z } from 'zod';
 import { AuthService } from '../services/auth.service';
 import { AuthenticatedRequest } from '../middleware/auth.middleware';
@@ -17,14 +17,20 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
 
-const isProduction = process.env.NODE_ENV === 'production';
-
-const getRefreshTokenCookieOptions = (maxAge = 7 * 24 * 60 * 60 * 1000) => ({
-  httpOnly: true,
-  secure: isProduction,
-  sameSite: (isProduction ? 'none' : 'lax') as 'none' | 'lax',
-  maxAge,
-});
+/**
+ * Dynamic cookie configuration:
+ * In production (cross-domain e.g. Vercel <-> Render): secure: true, sameSite: 'none'
+ * In development (localhost): secure: false, sameSite: 'lax'
+ */
+const getRefreshTokenCookieOptions = (maxAge = 7 * 24 * 60 * 60 * 1000): CookieOptions => {
+  const isProd = process.env.NODE_ENV === 'production';
+  return {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: isProd ? 'none' : 'lax',
+    maxAge,
+  };
+};
 
 export class AuthController {
   static async register(req: Request, res: Response, next: NextFunction) {
@@ -96,10 +102,11 @@ export class AuthController {
   }
 
   static async logout(_req: Request, res: Response) {
+    const isProd = process.env.NODE_ENV === 'production';
     res.clearCookie('shoptrack_refresh_token', {
       httpOnly: true,
-      secure: isProduction,
-      sameSite: (isProduction ? 'none' : 'lax') as 'none' | 'lax',
+      secure: isProd,
+      sameSite: isProd ? 'none' : 'lax',
     });
     res.status(200).json({
       data: { message: 'Logged out successfully' },

@@ -9,6 +9,9 @@ import { apiLimiter } from './middleware/rateLimit.middleware';
 
 const app = express();
 
+// Trust reverse proxy (Render, Cloudflare, etc.) so Express correctly identifies HTTPS connections and sets secure cookies
+app.set('trust proxy', 1);
+
 // Security middleware
 app.use(helmet());
 // Parse allowed origins from CORS_ORIGIN (supports comma-separated list and strips trailing slashes)
