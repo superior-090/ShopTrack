@@ -60,6 +60,11 @@ if (ENV.NODE_ENV === 'development') {
   });
 }
 
+// Health check route for cloud deployment (Render, load balancers)
+app.get('/ping', (_req: Request, res: Response) => {
+  res.status(200).send('OK');
+});
+
 // Rate limiting for general API requests
 app.use('/api', apiLimiter);
 

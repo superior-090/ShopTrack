@@ -6,11 +6,10 @@ services:
     rootDir: server
     buildCommand: npm install && npm run build
     startCommand: npm run start
+    healthCheckPath: /ping
     envVars:
       - key: NODE_ENV
         value: production
-      - key: PORT
-        value: 5000
       - key: DATABASE_URL
         sync: false
       - key: JWT_ACCESS_SECRET
@@ -19,4 +18,3 @@ services:
         generateValue: true
       - key: CORS_ORIGIN
         sync: false
-
