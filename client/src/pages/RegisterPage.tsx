@@ -30,7 +30,16 @@ export const RegisterPage: React.FC = () => {
       });
       navigate('/');
     } catch (err: any) {
-      setError(err.response?.data?.error?.message || 'Registration failed.');
+      const serverMsg = err.response?.data?.error?.message || err.response?.data?.message;
+      if (serverMsg) {
+        setError(serverMsg);
+      } else if (err.code === 'ERR_NETWORK' || err.message === 'Network Error') {
+        setError('Network Error: Cannot connect to the backend server. Please verify your backend is running.');
+      } else if (err.response?.status === 404) {
+        setError('404 Error: The frontend is sending API requests to Vercel instead of your Render backend. Please set VITE_API_BASE_URL.');
+      } else {
+        setError(err.message || 'Registration failed.');
+      }
     } finally {
       setIsLoading(false);
     }
