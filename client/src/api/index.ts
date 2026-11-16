@@ -1,5 +1,25 @@
 import api from './client';
 
+export interface GoogleAuthResponse {
+  isNewUser: boolean;
+  googleUser?: {
+    email: string;
+    name: string;
+    googleId: string;
+    avatarUrl?: string | null;
+    credential: string;
+  };
+  user?: {
+    id: string;
+    name: string;
+    email: string;
+    role: 'OWNER' | 'STAFF';
+    avatarUrl?: string | null;
+  };
+  shop?: any;
+  accessToken?: string;
+}
+
 export const authApi = {
   login: async (credentials: { email: string; password: string }) => {
     const res = await api.post('/auth/login', credentials);
@@ -16,8 +36,18 @@ export const authApi = {
     const res = await api.post('/auth/register', data);
     return res.data.data;
   },
-  googleAuth: async (data: { credential: string; shopName?: string; phone?: string }) => {
+  googleAuth: async (data: {
+    credential: string;
+    shopName?: string;
+    phone?: string;
+    address?: string;
+    ownerName?: string;
+  }): Promise<GoogleAuthResponse> => {
     const res = await api.post('/auth/google', data);
+    return res.data.data;
+  },
+  updateProfile: async (data: { name: string }) => {
+    const res = await api.put('/auth/profile', data);
     return res.data.data;
   },
   getMe: async () => {

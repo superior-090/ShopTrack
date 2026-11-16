@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { authApi } from '../api';
+import { authApi, GoogleAuthResponse } from '../api';
 
 interface User {
   id: string;
@@ -27,9 +27,16 @@ interface AuthContextType {
   isLoading: boolean;
   login: (credentials: { email: string; password: string }) => Promise<void>;
   register: (data: any) => Promise<void>;
-  googleAuth: (data: { credential: string; shopName?: string; phone?: string }) => Promise<void>;
+  googleAuth: (data: {
+    credential: string;
+    shopName?: string;
+    phone?: string;
+    address?: string;
+    ownerName?: string;
+  }) => Promise<GoogleAuthResponse>;
   logout: () => Promise<void>;
   updateShopData: (newShop: Shop) => void;
+  updateProfile: (data: { name: string }) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -89,13 +96,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setShop(data.shop);
   };
 
-  const googleAuth = async (googleData: { credential: string; shopName?: string; phone?: string }) => {
+  const googleAuth = async (googleData: {
+    credential: string;
+    shopName?: string;
+    phone?: string;
+    address?: string;
+    ownerName?: string;
+  }): Promise<GoogleAuthResponse> => {
     const data = await authApi.googleAuth(googleData);
-    localStorage.setItem('shoptrack_access_token', data.accessToken);
-    localStorage.setItem('shoptrack_user', JSON.stringify(data.user));
-    localStorage.setItem('shoptrack_shop', JSON.stringify(data.shop));
-    setUser(data.user);
-    setShop(data.shop);
+    if (!data.isNewUser && data.user && data.accessToken) {
+      localStorage.setItem('shoptrack_access_token', data.accessToken);
+      localStorage.setItem('shoptrack_user', JSON.stringify(data.user));
+      localStorage.setItem('shoptrack_shop', JSON.stringify(data.shop));
+      setUser(data.user);
+      setShop(data.shop);
+    }
+    return data;
+  };
+
+  const updateProfile = async (data: { name: string }) => {
+    const res = await authApi.updateProfile(data);
+    setUser(res.user);
+    localStorage.setItem('shoptrack_user', JSON.stringify(res.user));
+    if (res.shop) {
+      setShop(res.shop);
+      localStorage.setItem('shoptrack_shop', JSON.stringify(res.shop));
+    }
   };
 
   const logout = async () => {
@@ -128,6 +154,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         googleAuth,
         logout,
         updateShopData,
+        updateProfile,
       }}
     >
       {children}

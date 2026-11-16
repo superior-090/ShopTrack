@@ -2,11 +2,15 @@ import React, { useState } from 'react';
 import { GoogleLogin, CredentialResponse } from '@react-oauth/google';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
+import { GoogleAuthResponse } from '../api';
 
 interface GoogleAuthButtonProps {
   mode: 'login' | 'register';
   shopName?: string;
   phone?: string;
+  address?: string;
+  ownerName?: string;
+  onSuccess?: (res: GoogleAuthResponse) => void;
   onError?: (msg: string) => void;
 }
 
@@ -14,6 +18,9 @@ export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({
   mode,
   shopName,
   phone,
+  address,
+  ownerName,
+  onSuccess,
   onError,
 }) => {
   const { googleAuth } = useAuth();
@@ -33,12 +40,26 @@ export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({
 
     try {
       setIsLoading(true);
-      await googleAuth({
+      const res = await googleAuth({
         credential: credentialResponse.credential,
         shopName,
         phone,
+        address,
+        ownerName,
       });
-      navigate('/');
+
+      if (onSuccess) {
+        onSuccess(res);
+        return;
+      }
+
+      if (res.isNewUser && res.googleUser) {
+        // New user has no shop registered yet. Redirect to onboarding form with prefilled Google info!
+        navigate('/register', { state: { googleUser: res.googleUser } });
+      } else {
+        // User logged in directly
+        navigate('/');
+      }
     } catch (err: any) {
       const msg =
         err.response?.data?.error?.message ||

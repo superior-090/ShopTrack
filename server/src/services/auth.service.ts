@@ -130,7 +130,13 @@ export class AuthService {
   /**
    * Google OAuth: Verify Google ID token and Login or Register
    */
-  static async googleAuth(data: { credential: string; shopName?: string; phone?: string }) {
+  static async googleAuth(data: {
+    credential: string;
+    shopName?: string;
+    phone?: string;
+    address?: string;
+    ownerName?: string;
+  }) {
     if (!data.credential) {
       throw new AppError('Google credential token is required', 400, 'TOKEN_REQUIRED');
     }
@@ -156,7 +162,7 @@ export class AuthService {
     }
 
     const email: string = payload.email.toLowerCase().trim();
-    const name: string = payload.name || payload.given_name || email.split('@')[0];
+    const googleName: string = payload.name || payload.given_name || email.split('@')[0];
     const googleId: string = payload.sub;
     const avatarUrl: string | undefined = payload.picture;
 
@@ -181,16 +187,33 @@ export class AuthService {
         });
       }
     } else {
-      // 2. New User -> Create new Shop and Owner User
-      const shopName = data.shopName?.trim() || `${name}'s Store`;
+      // 2. New User -> If shopName is NOT provided, do not create store automatically!
+      // Return isNewUser: true with the Google profile details for onboarding prefill.
+      if (!data.shopName || !data.shopName.trim()) {
+        return {
+          isNewUser: true as const,
+          googleUser: {
+            email,
+            name: data.ownerName?.trim() || googleName,
+            googleId,
+            avatarUrl: avatarUrl || null,
+            credential: data.credential,
+          },
+        };
+      }
+
+      // If shopName IS provided, the user completed the onboarding form
+      const shopName = data.shopName.trim();
       const phone = data.phone?.trim() || '0000000000';
+      const address = data.address?.trim() || '';
+      const ownerName = data.ownerName?.trim() || googleName;
 
       const created = await prisma.$transaction(async (tx) => {
         const shop = await tx.shop.create({
           data: {
             name: shopName,
             phone,
-            address: '',
+            address,
             whatsapp_template: 'Hello {name}, this is a friendly reminder from {shop}. Your pending balance is ₹{amount}. Please pay at your convenience. Thank you!',
           },
         });
@@ -198,7 +221,7 @@ export class AuthService {
         const newUser = await tx.user.create({
           data: {
             shop_id: shop.id,
-            name,
+            name: ownerName,
             email,
             google_id: googleId,
             avatar_url: avatarUrl || null,
@@ -227,6 +250,7 @@ export class AuthService {
     const refreshToken = TokenUtil.signRefreshToken(tokenPayload);
 
     return {
+      isNewUser: false as const,
       user: {
         id: user.id,
         name: user.name,
@@ -237,6 +261,34 @@ export class AuthService {
       shop: user.shop,
       accessToken,
       refreshToken,
+    };
+  }
+
+  /**
+   * Update user profile (e.g. name)
+   */
+  static async updateProfile(userId: string, data: { name: string }) {
+    if (!data.name || data.name.trim().length < 2) {
+      throw new AppError('Name must be at least 2 characters long', 400, 'VALIDATION_ERROR');
+    }
+
+    const updatedUser = await prisma.user.update({
+      where: { id: userId },
+      data: {
+        name: data.name.trim(),
+      },
+      include: { shop: true },
+    });
+
+    return {
+      user: {
+        id: updatedUser.id,
+        name: updatedUser.name,
+        email: updatedUser.email,
+        role: updatedUser.role,
+        avatarUrl: updatedUser.avatar_url,
+      },
+      shop: updatedUser.shop,
     };
   }
 

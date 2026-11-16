@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useOffline } from '../context/OfflineContext';
 import { Store, Wifi, WifiOff, RefreshCw, LogOut, User } from 'lucide-react';
@@ -60,22 +61,30 @@ export const Navbar: React.FC = () => {
 
         {/* User profile & logout */}
         <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
-          {user?.avatarUrl ? (
-            <img
-              src={user.avatarUrl}
-              alt={user.name}
-              className="w-8 h-8 rounded-full border border-slate-200 object-cover"
-              referrerPolicy="no-referrer"
-            />
-          ) : (
-            <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 border border-slate-200 font-semibold text-xs">
-              {user?.name?.charAt(0).toUpperCase() || 'U'}
+          <Link
+            to="/settings"
+            className="flex items-center gap-2 p-1 rounded-xl hover:bg-slate-50 transition-colors group"
+            title="Edit profile & settings"
+          >
+            {user?.avatarUrl ? (
+              <img
+                src={user.avatarUrl}
+                alt={user.name}
+                className="w-8 h-8 rounded-full border border-slate-200 group-hover:border-brand-500 object-cover transition-colors"
+                referrerPolicy="no-referrer"
+              />
+            ) : (
+              <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 border border-slate-200 group-hover:border-brand-500 font-semibold text-xs transition-colors">
+                {user?.name?.charAt(0).toUpperCase() || 'U'}
+              </div>
+            )}
+            <div className="text-right hidden md:block">
+              <p className="text-xs font-semibold text-slate-800 group-hover:text-brand-600 leading-tight transition-colors">
+                {user?.name}
+              </p>
+              <p className="text-[10px] text-slate-500 leading-tight">{user?.email}</p>
             </div>
-          )}
-          <div className="text-right hidden md:block">
-            <p className="text-xs font-semibold text-slate-800 leading-tight">{user?.name}</p>
-            <p className="text-[10px] text-slate-500 leading-tight">{user?.email}</p>
-          </div>
+          </Link>
           <button
             onClick={() => logout()}
             className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors"

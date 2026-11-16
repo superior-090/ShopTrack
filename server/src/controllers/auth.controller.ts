@@ -35,6 +35,18 @@ const getRefreshTokenCookieOptions = (maxAge = 7 * 24 * 60 * 60 * 1000): CookieO
 export class AuthController {
   static async register(req: Request, res: Response, next: NextFunction) {
     try {
+      // In production / web client, password-based registration is disabled
+      if (process.env.NODE_ENV !== 'test') {
+        res.status(403).json({
+          data: null,
+          error: {
+            code: 'OAUTH_ONLY',
+            message: 'Direct password registration is disabled. Please sign up using Google OAuth.',
+          },
+        });
+        return;
+      }
+
       const result = await AuthService.register(req.body);
 
       // Set refresh token in httpOnly cookie
@@ -55,6 +67,18 @@ export class AuthController {
 
   static async login(req: Request, res: Response, next: NextFunction) {
     try {
+      // In production / web client, password-based login is disabled
+      if (process.env.NODE_ENV !== 'test') {
+        res.status(403).json({
+          data: null,
+          error: {
+            code: 'OAUTH_ONLY',
+            message: 'Direct password login is disabled. Please sign in using Google OAuth.',
+          },
+        });
+        return;
+      }
+
       const result = await AuthService.login(req.body.email, req.body.password);
 
       // Set refresh token in httpOnly cookie
@@ -77,15 +101,48 @@ export class AuthController {
     try {
       const result = await AuthService.googleAuth(req.body);
 
+      if (result.isNewUser) {
+        // New user without registered shop: return Google profile for form prefill
+        res.status(200).json({
+          data: {
+            isNewUser: true,
+            googleUser: result.googleUser,
+          },
+          error: null,
+        });
+        return;
+      }
+
       // Set refresh token in httpOnly cookie
       res.cookie('shoptrack_refresh_token', result.refreshToken, getRefreshTokenCookieOptions());
 
       res.status(200).json({
         data: {
+          isNewUser: false,
           user: result.user,
           shop: result.shop,
           accessToken: result.accessToken,
         },
+        error: null,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async updateProfile(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      if (!req.user?.userId) {
+        res.status(401).json({
+          data: null,
+          error: { code: 'UNAUTHORIZED', message: 'Authentication required' },
+        });
+        return;
+      }
+
+      const result = await AuthService.updateProfile(req.user.userId, req.body);
+      res.status(200).json({
+        data: result,
         error: null,
       });
     } catch (err) {
