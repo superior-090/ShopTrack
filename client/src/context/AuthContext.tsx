@@ -6,6 +6,7 @@ interface User {
   name: string;
   email: string;
   role: 'OWNER' | 'STAFF';
+  avatarUrl?: string | null;
 }
 
 interface Shop {
@@ -26,6 +27,7 @@ interface AuthContextType {
   isLoading: boolean;
   login: (credentials: { email: string; password: string }) => Promise<void>;
   register: (data: any) => Promise<void>;
+  googleAuth: (data: { credential: string; shopName?: string; phone?: string }) => Promise<void>;
   logout: () => Promise<void>;
   updateShopData: (newShop: Shop) => void;
 }
@@ -87,6 +89,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setShop(data.shop);
   };
 
+  const googleAuth = async (googleData: { credential: string; shopName?: string; phone?: string }) => {
+    const data = await authApi.googleAuth(googleData);
+    localStorage.setItem('shoptrack_access_token', data.accessToken);
+    localStorage.setItem('shoptrack_user', JSON.stringify(data.user));
+    localStorage.setItem('shoptrack_shop', JSON.stringify(data.shop));
+    setUser(data.user);
+    setShop(data.shop);
+  };
+
   const logout = async () => {
     try {
       await authApi.logout();
@@ -114,6 +125,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isLoading,
         login,
         register,
+        googleAuth,
         logout,
         updateShopData,
       }}

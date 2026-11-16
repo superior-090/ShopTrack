@@ -16,6 +16,10 @@ export const authApi = {
     const res = await api.post('/auth/register', data);
     return res.data.data;
   },
+  googleAuth: async (data: { credential: string; shopName?: string; phone?: string }) => {
+    const res = await api.post('/auth/google', data);
+    return res.data.data;
+  },
   getMe: async () => {
     const res = await api.get('/auth/me');
     return res.data.data;

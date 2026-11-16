@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Store, UserPlus, Phone, User, Mail, KeyRound, MapPin } from 'lucide-react';
+import { GoogleAuthButton } from '../components/GoogleAuthButton';
 
 export const RegisterPage: React.FC = () => {
   const [shopName, setShopName] = useState('');
@@ -188,6 +189,22 @@ export const RegisterPage: React.FC = () => {
               </button>
             </div>
           </form>
+
+          <div className="relative my-4">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-slate-700/80" />
+            </div>
+            <div className="relative flex justify-center text-xs uppercase">
+              <span className="bg-slate-800 px-3 text-slate-400 font-medium">Or sign up with</span>
+            </div>
+          </div>
+
+          <GoogleAuthButton
+            mode="register"
+            shopName={shopName}
+            phone={phone}
+            onError={(msg) => setError(msg)}
+          />
 
           <div className="mt-5 text-center">
             <p className="text-xs text-slate-400">

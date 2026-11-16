@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { LogIn, KeyRound, Mail } from 'lucide-react';
+import { GoogleAuthButton } from '../components/GoogleAuthButton';
 
 export const LoginPage: React.FC = () => {
   const [email, setEmail] = useState('');
@@ -109,6 +110,17 @@ export const LoginPage: React.FC = () => {
               </button>
             </div>
           </form>
+
+          <div className="relative my-5">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-slate-700/80" />
+            </div>
+            <div className="relative flex justify-center text-xs uppercase">
+              <span className="bg-slate-800 px-3 text-slate-400 font-medium">Or continue with</span>
+            </div>
+          </div>
+
+          <GoogleAuthButton mode="login" onError={(msg) => setError(msg)} />
 
 
 

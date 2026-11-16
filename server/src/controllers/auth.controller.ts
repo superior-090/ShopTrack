@@ -73,6 +73,26 @@ export class AuthController {
     }
   }
 
+  static async googleAuth(req: Request, res: Response, next: NextFunction) {
+    try {
+      const result = await AuthService.googleAuth(req.body);
+
+      // Set refresh token in httpOnly cookie
+      res.cookie('shoptrack_refresh_token', result.refreshToken, getRefreshTokenCookieOptions());
+
+      res.status(200).json({
+        data: {
+          user: result.user,
+          shop: result.shop,
+          accessToken: result.accessToken,
+        },
+        error: null,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async refreshToken(req: Request, res: Response, next: NextFunction) {
     try {
       const token = req.cookies?.shoptrack_refresh_token || req.body?.refreshToken;

@@ -1,7 +1,11 @@
 import bcrypt from 'bcryptjs';
+import { OAuth2Client } from 'google-auth-library';
 import prisma from '../config/db';
+import { ENV } from '../config/env';
 import { AppError } from '../middleware/error.middleware';
 import { TokenUtil } from '../utils/token';
+
+const googleClient = new OAuth2Client(ENV.GOOGLE_CLIENT_ID);
 
 export class AuthService {
   /**
@@ -65,6 +69,7 @@ export class AuthService {
         name: result.user.name,
         email: result.user.email,
         role: result.user.role,
+        avatarUrl: result.user.avatar_url,
       },
       shop: result.shop,
       accessToken,
@@ -83,6 +88,14 @@ export class AuthService {
 
     if (!user) {
       throw new AppError('Invalid email or password', 401, 'INVALID_CREDENTIALS');
+    }
+
+    if (!user.password_hash) {
+      throw new AppError(
+        'This account was created using Google. Please sign in with Google.',
+        401,
+        'OAUTH_ACCOUNT'
+      );
     }
 
     const isMatch = await bcrypt.compare(password, user.password_hash);
@@ -106,6 +119,120 @@ export class AuthService {
         name: user.name,
         email: user.email,
         role: user.role,
+        avatarUrl: user.avatar_url,
+      },
+      shop: user.shop,
+      accessToken,
+      refreshToken,
+    };
+  }
+
+  /**
+   * Google OAuth: Verify Google ID token and Login or Register
+   */
+  static async googleAuth(data: { credential: string; shopName?: string; phone?: string }) {
+    if (!data.credential) {
+      throw new AppError('Google credential token is required', 400, 'TOKEN_REQUIRED');
+    }
+
+    let payload: any = null;
+    try {
+      const ticket = await googleClient.verifyIdToken({
+        idToken: data.credential,
+        audience: ENV.GOOGLE_CLIENT_ID || undefined,
+      });
+      payload = ticket.getPayload();
+    } catch (err: any) {
+      // In case audience check fails or token is invalid
+      throw new AppError(
+        `Google verification failed: ${err.message || 'Invalid or expired Google token'}`,
+        401,
+        'INVALID_GOOGLE_TOKEN'
+      );
+    }
+
+    if (!payload || !payload.email) {
+      throw new AppError('Google token did not contain an email address', 400, 'GOOGLE_AUTH_FAILED');
+    }
+
+    const email: string = payload.email.toLowerCase().trim();
+    const name: string = payload.name || payload.given_name || email.split('@')[0];
+    const googleId: string = payload.sub;
+    const avatarUrl: string | undefined = payload.picture;
+
+    // 1. Check if user already exists by google_id or email
+    let user = await prisma.user.findFirst({
+      where: {
+        OR: [{ google_id: googleId }, { email }],
+      },
+      include: { shop: true },
+    });
+
+    if (user) {
+      // Link Google ID or avatar if not yet attached
+      if (!user.google_id || (!user.avatar_url && avatarUrl)) {
+        user = await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            google_id: googleId,
+            avatar_url: avatarUrl || user.avatar_url,
+          },
+          include: { shop: true },
+        });
+      }
+    } else {
+      // 2. New User -> Create new Shop and Owner User
+      const shopName = data.shopName?.trim() || `${name}'s Store`;
+      const phone = data.phone?.trim() || '0000000000';
+
+      const created = await prisma.$transaction(async (tx) => {
+        const shop = await tx.shop.create({
+          data: {
+            name: shopName,
+            phone,
+            address: '',
+            whatsapp_template: 'Hello {name}, this is a friendly reminder from {shop}. Your pending balance is ₹{amount}. Please pay at your convenience. Thank you!',
+          },
+        });
+
+        const newUser = await tx.user.create({
+          data: {
+            shop_id: shop.id,
+            name,
+            email,
+            google_id: googleId,
+            avatar_url: avatarUrl || null,
+            password_hash: null,
+            role: 'OWNER',
+          },
+        });
+
+        return { shop, user: newUser };
+      });
+
+      user = {
+        ...created.user,
+        shop: created.shop,
+      };
+    }
+
+    const tokenPayload = {
+      userId: user.id,
+      shopId: user.shop_id,
+      role: user.role,
+      email: user.email,
+    };
+
+    const accessToken = TokenUtil.signAccessToken(tokenPayload);
+    const refreshToken = TokenUtil.signRefreshToken(tokenPayload);
+
+    return {
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        avatarUrl: user.avatar_url,
       },
       shop: user.shop,
       accessToken,
@@ -146,6 +273,7 @@ export class AuthService {
           name: user.name,
           email: user.email,
           role: user.role,
+          avatarUrl: user.avatar_url,
         },
         shop: user.shop,
       };
@@ -173,6 +301,7 @@ export class AuthService {
         name: user.name,
         email: user.email,
         role: user.role,
+        avatarUrl: user.avatar_url,
       },
       shop: user.shop,
     };

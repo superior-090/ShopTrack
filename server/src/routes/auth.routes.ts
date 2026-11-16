@@ -8,6 +8,7 @@ const router = Router();
 
 router.post('/register', authLimiter, validateRequest({ body: registerSchema }), AuthController.register);
 router.post('/login', authLimiter, validateRequest({ body: loginSchema }), AuthController.login);
+router.post('/google', authLimiter, AuthController.googleAuth);
 router.post('/refresh', AuthController.refreshToken);
 router.post('/logout', AuthController.logout);
 router.get('/me', authenticate, AuthController.getMe);
