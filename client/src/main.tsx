@@ -15,7 +15,9 @@ const queryClient = new QueryClient({
   },
 });
 
-const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || 'dummy-google-client-id';
+const googleClientId =
+  import.meta.env.VITE_GOOGLE_CLIENT_ID ||
+  '426231657780-j5c576c6u9aisg04cckk737a1vj3mi11.apps.googleusercontent.com';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
