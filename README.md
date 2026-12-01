@@ -1,3 +1,7 @@
+LIVE DEMO LINK : https://shop-track-srm.vercel.app/
+
+---
+
 # 🛒 ShopTrack
 ### Inventory, Barcode Billing (POS) & Credit Ledger System for Indian Retailers
 
