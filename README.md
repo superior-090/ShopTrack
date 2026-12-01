@@ -49,7 +49,7 @@ Web Tech project/
     ├── tailwind.config.js    # Curated Indian retail color palette
     ├── index.html
     └── src/
-        ├── api/              # Typed Axios API clients
+        ├── api/              # Typed Axios API clients which helps for client and the server connection
         ├── context/          # AuthContext & OfflineContext (IndexedDB queue)
         ├── hooks/            # useScannerFocus (continuous hardware barcode gun focus), useBeepSound
         ├── components/       # Layout, Navbar, Sidebar, BarcodeScannerModal, QuickAddItemModal, InvoiceReceiptModal, AdjustStockModal, BarcodePrintModal
