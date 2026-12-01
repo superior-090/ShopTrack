@@ -151,7 +151,7 @@ Open your browser at **`http://localhost:5173`**.
 ## 🏪 Getting Started & Shop Registration
 
 When starting fresh:
-1. Open **`http://localhost:5173`** and click **"Register new shop"** (or visit `/register`).
+1. Open **`http://localhost:5173`** and click **"Register new shop"** (or visit `/register`) and get verified by Google Auth.
 2. Fill in your shop details (Shop name, WhatsApp contact, address) and owner credentials.
 3. Start billing immediately or add inventory via barcode scanner or manual entry!
 
