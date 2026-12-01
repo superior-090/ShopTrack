@@ -5,7 +5,7 @@ LIVE DEMO LINK : https://shop-track-srm.vercel.app/
 # 🛒 ShopTrack
 ### Inventory, Barcode Billing (POS) & Credit Ledger System for Indian Retailers
 
-ShopTrack is a production-quality, multi-tenant inventory management, high-speed barcode point-of-sale (POS), and customer Khata credit-ledger system purpose-built for Indian Kirana and retail store owners.
+ShopTrack helps Indian kirana and retail store owners manage inventory, barcode-based billing, and customer credit records from one platform.cd ShopTrack
 
 ---
 
